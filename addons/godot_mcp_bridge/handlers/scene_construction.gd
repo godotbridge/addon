@@ -6,6 +6,7 @@ class_name GodotMCPSceneConstructionHandlers
 extends RefCounted
 
 const NodeResolver = preload("res://addons/godot_mcp_bridge/utils/node_resolver.gd")
+const PropertyValue = preload("res://addons/godot_mcp_bridge/utils/property_value.gd")
 
 
 static func register(dispatch: Dictionary) -> void:
@@ -385,7 +386,9 @@ static func set_node_property(params: Dictionary, ei: EditorInterface) -> Varian
 	var property: String = params.get("property", "")
 	if property == "":
 		return {"__error_code__": "INVALID_PARAMS", "__error_message__": "property is required"}
-	node.set(property, params.get("value"))
+	var error := PropertyValue.apply(node, property, params.get("value"))
+	if error != "":
+		return {"__error_code__": "INVALID_PARAMS", "__error_message__": error}
 	return {"node_path": params.get("node_path", ""), "property": property, "value": node.get(property)}
 
 
@@ -394,9 +397,12 @@ static func set_node_properties(params: Dictionary, ei: EditorInterface) -> Vari
 	if node is Dictionary:
 		return node
 	var properties: Dictionary = params.get("properties", {})
+	var errors: Array = []
 	for property in properties.keys():
-		node.set(property, properties[property])
-	return {"node_path": params.get("node_path", ""), "properties": properties.keys()}
+		var error := PropertyValue.apply(node, property, properties[property])
+		if error != "":
+			errors.append({"property": property, "error": error})
+	return {"node_path": params.get("node_path", ""), "properties": properties.keys(), "errors": errors}
 
 
 static func batch_set_property(params: Dictionary, ei: EditorInterface) -> Variant:
@@ -415,7 +421,10 @@ static func batch_set_property(params: Dictionary, ei: EditorInterface) -> Varia
 		if node == null:
 			errors.append({"node_path": node_path, "error": "NODE_NOT_FOUND"})
 			continue
-		node.set(property, params.get("value"))
+		var error := PropertyValue.apply(node, property, params.get("value"))
+		if error != "":
+			errors.append({"node_path": node_path, "error": error})
+			continue
 		updated.append(node_path)
 	return {"updated": updated, "errors": errors}
 
@@ -467,7 +476,11 @@ static func set_property_across_scenes(params: Dictionary, _ei: EditorInterface)
 			instance.free()
 			continue
 
-		target.set(property, params.get("value"))
+		var error := PropertyValue.apply(target, property, params.get("value"))
+		if error != "":
+			errors.append({"scene_path": scene_path, "error": error})
+			instance.free()
+			continue
 		var new_packed := PackedScene.new()
 		new_packed.pack(instance)
 		var err: Error = ResourceSaver.save(new_packed, scene_path)

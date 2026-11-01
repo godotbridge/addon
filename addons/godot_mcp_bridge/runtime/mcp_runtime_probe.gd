@@ -6,6 +6,7 @@
 extends Node
 
 const JsonRpc = preload("res://addons/godot_mcp_bridge/utils/json_rpc.gd")
+const PropertyValue = preload("res://addons/godot_mcp_bridge/utils/property_value.gd")
 
 const RUNTIME_CHANNEL_PORT := 8766
 
@@ -220,7 +221,9 @@ func _set_node_property(params: Dictionary) -> Variant:
 	var property: String = params.get("property", "")
 	if property == "":
 		return {"__error_code__": "INVALID_PARAMS", "__error_message__": "property is required"}
-	node.set(property, params.get("value"))
+	var error := PropertyValue.apply(node, property, params.get("value"))
+	if error != "":
+		return {"__error_code__": "INVALID_PARAMS", "__error_message__": error}
 	return {"node_path": params.get("node_path", ""), "property": property, "value": node.get(property)}
 
 
