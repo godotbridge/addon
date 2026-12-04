@@ -9,6 +9,16 @@ The Godot 4.x editor addon for [GodotBridge](https://godotbridge.com). This plug
 - **Runtime probe** — a second channel to the running game for live inspection, input simulation, screenshots, and debugging
 - **Zero compilation** — pure GDScript, drop-in plugin
 
+## Screenshots
+
+The agent built this scene through GodotBridge: a `CharacterBody2D` player with a sprite, a collision shape and a camera.
+
+![A player scene built by the AI agent in the Godot editor](screenshots/01-scene-built-by-agent.webp)
+
+It then wrote and attached the arrow-key movement script.
+
+![The movement script written by the AI agent, open in the Godot script editor](screenshots/02-script-written-by-agent.webp)
+
 ## Installation
 
 ### From Godot Asset Library (recommended)
