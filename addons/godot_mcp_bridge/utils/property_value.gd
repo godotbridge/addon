@@ -2,7 +2,9 @@
 ## or NodePath, and Object.set() silently ignores a value of the wrong type, so
 ## each value is converted to the property's declared type first. Accepts the
 ## {"x":..,"y":..}-style dictionaries GodotMCPJsonRpc emits, plain arrays, and
-## Godot constructor strings such as "Vector2(1, 2)".
+## Godot constructor strings such as "Vector2(1, 2)". Resource properties also
+## accept {"type": "RectangleShape2D", "size": {...}}, which creates a new
+## resource of that class and sets its properties (nested resources too).
 class_name GodotMCPPropertyValue
 extends RefCounted
 
@@ -12,6 +14,13 @@ static func apply(target: Object, property: String, value: Variant) -> String:
 	var expected_type := _declared_type(target, property)
 	if expected_type == -1:
 		return "%s has no property '%s'" % [target.get_class(), property]
+
+	if expected_type == TYPE_OBJECT and value is Dictionary and value.has("type"):
+		var made: Variant = _make_resource(value, _declared_hint(target, property))
+		if made is String:
+			return "'%s': %s" % [property, made]
+		target.set(property, made)
+		return ""
 
 	var converted: Variant = _convert(value, expected_type)
 	if value != null and converted == null:
@@ -26,6 +35,40 @@ static func _declared_type(target: Object, property: String) -> int:
 		if entry["name"] == property:
 			return entry["type"]
 	return -1
+
+
+## Comma-separated resource classes the property accepts ("" when unknown).
+static func _declared_hint(target: Object, property: String) -> String:
+	for entry in target.get_property_list():
+		if entry["name"] == property and entry["hint"] == PROPERTY_HINT_RESOURCE_TYPE:
+			return entry["hint_string"]
+	return ""
+
+
+## Returns a new Resource built from {"type": ..., <property>: <value>, ...},
+## or an error message.
+static func _make_resource(spec: Dictionary, allowed: String) -> Variant:
+	var type_name := str(spec["type"])
+	if not ClassDB.class_exists(type_name) or not ClassDB.is_parent_class(type_name, "Resource"):
+		return "'%s' is not a built-in Resource class" % type_name
+	if not ClassDB.can_instantiate(type_name):
+		return "'%s' is abstract; use a concrete class" % type_name
+	if allowed != "":
+		var fits := false
+		for base in allowed.split(","):
+			if ClassDB.is_parent_class(type_name, base.strip_edges()):
+				fits = true
+		if not fits:
+			return "expects %s, got %s" % [allowed, type_name]
+
+	var resource: Resource = ClassDB.instantiate(type_name)
+	for key in spec:
+		if str(key) == "type":
+			continue
+		var error := apply(resource, str(key), spec[key])
+		if error != "":
+			return error
+	return resource
 
 
 static func _convert(value: Variant, expected_type: int) -> Variant:
